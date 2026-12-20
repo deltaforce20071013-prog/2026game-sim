@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="uz">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+    <title>Bus 360 Camera</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #60a5fa; }
+      #status {
+        position: fixed; top: 12px; left: 12px; right: 12px; color: #fff;
+        font: 14px/1.4 sans-serif; background: rgba(15, 23, 42, 0.8);
+        padding: 8px 12px; border-radius: 8px; z-index: 10; text-align: center;
+      }
+      #btn {
+        position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+        padding: 12px 24px; font-size: 16px; font-weight: bold;
+        background: #facc15; color: #0f172a; border: none; border-radius: 10px;
+        z-index: 10; cursor: pointer;
+      }
+    </style>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <div id="status">Yuklanmoqda...</div>
+    <button id="btn">Kamera: TPP</button>
+
+    <script type="module">
+      import * as THREE from "three";
+      import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+
+      const statusEl = document.getElementById("status");
+      const btn = document.getElementById("btn");
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x60a5fa);
+
+      const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.05, 500);
+      const renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      document.body.appendChild(renderer.domElement);
+
+      // Yorug'lik
+      scene.add(new THREE.HemisphereLight(0xffffff, 0x334155, 1.5));
+      const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+      sun.position.set(25, 45, 20);
+      scene.add(sun);
+
+      // 100x100m rangli xarita
+      const grass = new THREE.Mesh(
+        new THREE.PlaneGeometry(100, 100),
+        new THREE.MeshStandardMaterial({ color: 0x2e7d32 })
+      );
+      grass.rotation.x = -Math.PI / 2;
+      scene.add(grass);
+
+      const asphalt = new THREE.Mesh(
+        new THREE.PlaneGeometry(80, 80),
+        new THREE.MeshStandardMaterial({ color: 0x374151 })
+      );
+      asphalt.rotation.x = -Math.PI / 2;
+      asphalt.position.y = 0.02;
+      scene.add(asphalt);
+
+      const grid = new THREE.GridHelper(100, 10, 0x38bdf8, 0x94a3b8);
+      grid.position.y = 0.04;
+      scene.add(grid);
+
+      // Avtobus va kamera pivotlari
+      const carRoot = new THREE.Group();
+      scene.add(carRoot);
+
+      const fppPivot = new THREE.Object3D();
+      fppPivot.position.set(-0.67, 1.35, -2.15);
+      carRoot.add(fppPivot);
+
+      const tppPivot = new THREE.Object3D();
+      tppPivot.position.set(0, 1.5, 0);
+      carRoot.add(tppPivot);
+
+      // bus.glb ni oddiygina shu papkadan yuklash
+      const loader = new GLTFLoader();
+      loader.load(
+        "./bus.glb",
+        (gltf) => {
+          const model = gltf.scene;
+          const box = new THREE.Box3().setFromObject(model);
+          const center = box.getCenter(new THREE.Vector3());
+          model.position.x -= center.x;
+          model.position.z -= center.z;
+          model.position.y -= box.min.y;
+          carRoot.add(model);
+          statusEl.textContent = "Tayyor! Barmoq bilan 360° aylantiring";
+        },
+        undefined,
+        (err) => {
+          statusEl.textContent = "bus.glb yuklanmadi: " + (err?.message || "fayl topilmadi");
+        }
+      );
+
+      // Kamera holati (360°)
+      const state = { mode: "TPP", yaw: 0.6, pitch: 0.25, dist: 12 };
+
+      btn.addEventListener("click", () => {
+        state.mode = state.mode === "FPP" ? "TPP" : "FPP";
+        btn.textContent = "Kamera: " + state.mode;
+      });
+
+      let dragging = false, lastX = 0, lastY = 0;
+      renderer.domElement.addEventListener("pointerdown", (e) => {
+        dragging = true; lastX = e.clientX; lastY = e.clientY;
+      });
+      window.addEventListener("pointerup", () => (dragging = false));
+      window.addEventListener("pointermove", (e) => {
+        if (!dragging) return;
+        state.yaw -= (e.clientX - lastX) * 0.006;
+        state.pitch = THREE.MathUtils.clamp(state.pitch - (e.clientY - lastY) * 0.005, -1.2, 1.2);
+        lastX = e.clientX; lastY = e.clientY;
+      });
+
+      const v = new THREE.Vector3();
+      function animate() {
+        requestAnimationFrame(animate);
+        if (state.mode === "FPP") {
+          fppPivot.getWorldPosition(v);
+          camera.position.copy(v);
+          camera.quaternion.setFromEuler(new THREE.Euler(state.pitch, state.yaw, 0, "YXZ"));
+        } else {
+          tppPivot.getWorldPosition(v);
+          const cp = Math.cos(state.pitch);
+          camera.position.set(
+            v.x + state.dist * cp * Math.sin(state.yaw),
+            Math.max(0.8, v.y + state.dist * Math.sin(state.pitch)),
+            v.z + state.dist * cp * Math.cos(state.yaw)
+          );
+          camera.lookAt(v);
+        }
+        renderer.render(scene, camera);
+      }
+      animate();
+    </script>
+  </body>
+</html>
