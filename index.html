@@ -2,16 +2,24 @@
 <html lang="uz">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <title>Bus 360 Camera</title>
     <style>
       html, body {
         margin: 0;
+        width: 100%;
         height: 100%;
         overflow: hidden;
         background: #60a5fa;
-        touch-action: none;
         font-family: system-ui, -apple-system, sans-serif;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        touch-action: none;
       }
       #loader {
         position: fixed;
@@ -31,8 +39,8 @@
         pointer-events: none;
       }
       #percent {
-        font-size: 36px;
-        font-weight: 700;
+        font-size: 38px;
+        font-weight: 800;
         color: #facc15;
       }
       .bar-wrap {
@@ -55,19 +63,20 @@
         right: 12px;
         color: #fff;
         font-size: 13px;
-        background: rgba(15, 23, 42, 0.78);
+        background: rgba(15, 23, 42, 0.82);
         padding: 8px 12px;
-        border-radius: 8px;
+        border-radius: 10px;
         z-index: 10;
         text-align: center;
+        pointer-events: none;
       }
       #btn {
         position: fixed;
         bottom: 20px;
         left: 50%;
         transform: translateX(-50%);
-        padding: 12px 22px;
-        font-size: 15px;
+        padding: 12px 20px;
+        font-size: 14px;
         font-weight: 700;
         background: #facc15;
         color: #0f172a;
@@ -75,6 +84,7 @@
         border-radius: 12px;
         z-index: 10;
         cursor: pointer;
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
       }
     </style>
     <script type="importmap">
@@ -128,10 +138,10 @@
       scene.background = new THREE.Color(0x60a5fa);
 
       const camera = new THREE.PerspectiveCamera(
-        70,
+        72,
         window.innerWidth / window.innerHeight,
         0.05,
-        600
+        700
       );
 
       const renderer = new THREE.WebGLRenderer({
@@ -142,18 +152,16 @@
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.08;
+      renderer.toneMappingExposure = 1.25;
       document.body.appendChild(renderer.domElement);
 
-      // Qorayishni oldini oluvchi muhit (environment reflection)
       const pmrem = new THREE.PMREMGenerator(renderer);
       scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-      scene.environmentIntensity = 0.65;
+      scene.environmentIntensity = 1.0;
 
-      // Yorug'lik
-      scene.add(new THREE.HemisphereLight(0xffffff, 0x475569, 1.6));
-      const sun = new THREE.DirectionalLight(0xffffff, 2.4);
-      sun.position.set(25, 45, 20);
+      scene.add(new THREE.HemisphereLight(0xffffff, 0x64748b, 1.8));
+      const sun = new THREE.DirectionalLight(0xffffff, 2.6);
+      sun.position.set(30, 50, 25);
       scene.add(sun);
 
       // 100x100m rangli xarita
@@ -176,31 +184,28 @@
       grid.position.y = 0.04;
       scene.add(grid);
 
-      // Oqish + ko'k chiziqli avtobus stikeri (livery)
+      // Oqish + ko'k chiziqli livery tekstura
       function createBusLiveryTexture() {
         const canvas = document.createElement("canvas");
         canvas.width = 1024;
         canvas.height = 1024;
         const ctx = canvas.getContext("2d");
 
-        // Sut-oq asos
-        ctx.fillStyle = "#f4f6f9";
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-        // Pastki va o'rta ko'k chiziqlar (livery)
-        ctx.fillStyle = "#0b5ed7";
-        ctx.fillRect(0, 620, canvas.width, 95);
+        ctx.fillStyle = "#f3f5f8";
+        ctx.fillRect(0, 0, 1024, 1024);
 
         ctx.fillStyle = "#38bdf8";
-        ctx.fillRect(0, 585, canvas.width, 26);
+        ctx.fillRect(0, 560, 1024, 34);
+
+        ctx.fillStyle = "#0b5ed7";
+        ctx.fillRect(0, 594, 1024, 110);
 
         ctx.fillStyle = "#1d4ed8";
-        ctx.fillRect(0, 725, canvas.width, 28);
+        ctx.fillRect(0, 714, 1024, 30);
 
-        // Yon stiker yozuvi
         ctx.fillStyle = "#ffffff";
-        ctx.font = "bold 54px system-ui, sans-serif";
-        ctx.fillText("ISUZU LINE", 70, 686);
+        ctx.font = "bold 56px system-ui, sans-serif";
+        ctx.fillText("ISUZU LINE", 64, 670);
 
         const tex = new THREE.CanvasTexture(canvas);
         tex.colorSpace = THREE.SRGBColorSpace;
@@ -211,81 +216,57 @@
       }
 
       const liveryTex = createBusLiveryTexture();
-      const bodyLiveryMat = new THREE.MeshStandardMaterial({
+      const bodyMat = new THREE.MeshStandardMaterial({
         map: liveryTex,
-        roughness: 0.35,
-        metalness: 0.15
+        color: 0xffffff,
+        emissive: 0x1e293b,
+        emissiveIntensity: 0.14,
+        roughness: 0.36,
+        metalness: 0.1,
+        side: THREE.DoubleSide
       });
       const glassMat = new THREE.MeshStandardMaterial({
-        color: 0x1e3a5f,
+        color: 0x2563eb,
         roughness: 0.12,
-        metalness: 0.75,
+        metalness: 0.45,
         transparent: true,
-        opacity: 0.78
+        opacity: 0.45,
+        side: THREE.DoubleSide
       });
       const tireMat = new THREE.MeshStandardMaterial({
-        color: 0x26292e,
-        roughness: 0.9,
-        metalness: 0.05
+        color: 0x2b303a,
+        roughness: 0.88,
+        metalness: 0.08
       });
 
       function applyBusLivery(root) {
         root.traverse((obj) => {
           if (!obj.isMesh) return;
-          const name = (obj.name || "").toLowerCase();
-          const hasUV = Boolean(obj.geometry?.attributes?.uv);
-
-          if (name.includes("glass") || name.includes("window") || name.includes("win")) {
+          const n = (obj.name || "").toLowerCase();
+          if (n.includes("glass") || n.includes("window") || n.includes("win")) {
             obj.material = glassMat;
             return;
           }
-          if (name.includes("wheel") || name.includes("tire") || name.includes("tyre")) {
+          if (n.includes("wheel") || n.includes("tire") || n.includes("tyre")) {
             obj.material = tireMat;
             return;
           }
-
-          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-          const isDark = mats.some((m) => {
-            if (!m || !m.color) return false;
-            const lum = 0.2126 * m.color.r + 0.7152 * m.color.g + 0.0722 * m.color.b;
-            return lum < 0.14 || (m.metalness ?? 0) > 0.85;
-          });
-
-          if (isDark || !mHasMap(mats)) {
-            if (hasUV) {
-              obj.material = bodyLiveryMat;
-            } else {
-              obj.material = new THREE.MeshStandardMaterial({
-                color: 0xf4f6f9,
-                roughness: 0.38,
-                metalness: 0.15
-              });
-            }
-          } else {
-            mats.forEach((m) => {
-              if (!m) return;
-              if ((m.metalness ?? 0) > 0.85) m.metalness = 0.25;
-              m.needsUpdate = true;
-            });
-          }
+          obj.material = bodyMat;
         });
       }
 
-      function mHasMap(mats) {
-        return mats.some((m) => Boolean(m && m.map));
-      }
-
-      // Avtobus va kamera nuqtalari
       const carRoot = new THREE.Group();
       scene.add(carRoot);
 
-      const driverEye = new THREE.Object3D();
-      driverEye.position.set(-0.67, 1.38, -2.05);
-      carRoot.add(driverEye);
+      const driverPivot = new THREE.Object3D();
+      driverPivot.position.set(-0.65, 1.8, -2.2);
+      carRoot.add(driverPivot);
 
-      const outsideCenter = new THREE.Object3D();
-      outsideCenter.position.set(0, 1.6, 0);
-      carRoot.add(outsideCenter);
+      const outsidePivot = new THREE.Object3D();
+      outsidePivot.position.set(0, 1.6, 0);
+      carRoot.add(outsidePivot);
+
+      let busSize = new THREE.Vector3(2.4, 2.8, 7.0);
 
       const gltfLoader = new GLTFLoader();
       gltfLoader.load(
@@ -296,20 +277,29 @@
 
           const box = new THREE.Box3().setFromObject(model);
           const center = box.getCenter(new THREE.Vector3());
+          const size = box.getSize(new THREE.Vector3());
+          busSize.copy(size);
+
           model.position.x -= center.x;
           model.position.z -= center.z;
           model.position.y -= box.min.y;
           carRoot.add(model);
 
-          statusEl.textContent = "TPP: Haydovchi nigohi | Oqish-ko'k livery faol";
+          // Model o'lchamiga qarab haydovchi ko'z nuqtasini hisoblash
+          const eyeX = -Math.max(0.45, size.x * 0.28);
+          const eyeY = Math.max(1.4, size.y * 0.62);
+          const eyeZ = -Math.max(1.2, size.z * 0.34);
+          driverPivot.position.set(eyeX, eyeY, eyeZ);
+
+          outsidePivot.position.set(0, size.y * 0.5, 0);
+          state.dist = Math.max(9, size.z * 1.45);
+
+          statusEl.textContent = "TPP (Haydovchi nigohi) | Barmoqni ushlab 360° aylantiring";
           hideLoader();
         },
         (xhr) => {
-          if (xhr.total > 0) {
-            setProgress((xhr.loaded / xhr.total) * 100);
-          } else {
-            setProgress(Math.min(92, targetProgress + 7));
-          }
+          if (xhr.total > 0) setProgress((xhr.loaded / xhr.total) * 100);
+          else setProgress(Math.min(92, targetProgress + 7));
         },
         (err) => {
           statusEl.textContent = "bus.glb xato: " + (err?.message || "topilmadi");
@@ -317,65 +307,82 @@
         }
       );
 
-      // Tez va 360° kamera boshqaruvi
+      // Rejimlar: TPP_DRIVER -> FPP -> OUTSIDE
+      const modes = ["TPP_DRIVER", "FPP", "OUTSIDE"];
+      let modeIndex = 0;
+
       const state = {
-        mode: "TPP_DRIVER",
         yaw: 0,
-        pitch: 0.05,
+        targetYaw: 0,
+        pitch: 0.04,
+        targetPitch: 0.04,
         dist: 11,
-        sensitivityX: 0.011,
-        sensitivityY: 0.0085
+        sensX: 0.0085,
+        sensY: 0.0065
       };
 
-      btn.addEventListener("click", () => {
-        if (state.mode === "TPP_DRIVER") {
-          state.mode = "OUTSIDE";
-          state.yaw = 0.6;
-          state.pitch = 0.25;
-          btn.textContent = "Kamera: Tashqi";
-          statusEl.textContent = "Tashqi kamera | 360° aylanish";
-        } else {
-          state.mode = "TPP_DRIVER";
-          state.yaw = 0;
-          state.pitch = 0.05;
+      function updateModeLabel() {
+        const mode = modes[modeIndex];
+        if (mode === "TPP_DRIVER") {
           btn.textContent = "Kamera: TPP (Haydovchi)";
           statusEl.textContent = "TPP: Haydovchi nigohi | 360° aylanish";
+        } else if (mode === "FPP") {
+          btn.textContent = "Kamera: FPP (Salon)";
+          statusEl.textContent = "FPP: Haydovchi ichkarisi | 360° aylanish";
+        } else {
+          btn.textContent = "Kamera: Tashqi";
+          statusEl.textContent = "Tashqi 360° kamera";
         }
+      }
+
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        modeIndex = (modeIndex + 1) % modes.length;
+        state.targetPitch = modes[modeIndex] === "OUTSIDE" ? 0.25 : 0.04;
+        updateModeLabel();
       });
 
-      const dom = renderer.domElement;
+      const canvas = renderer.domElement;
       let dragging = false;
+      let activePointerId = null;
       let lastX = 0;
       let lastY = 0;
 
-      dom.addEventListener("pointerdown", (e) => {
+      canvas.addEventListener("pointerdown", (e) => {
+        if (dragging) return;
         dragging = true;
+        activePointerId = e.pointerId;
         lastX = e.clientX;
         lastY = e.clientY;
-        dom.setPointerCapture?.(e.pointerId);
+        canvas.setPointerCapture?.(e.pointerId);
       });
 
-      const stopDrag = (e) => {
-        dragging = false;
-        dom.releasePointerCapture?.(e.pointerId);
-      };
-      dom.addEventListener("pointerup", stopDrag);
-      dom.addEventListener("pointercancel", stopDrag);
-
-      dom.addEventListener("pointermove", (e) => {
-        if (!dragging) return;
-        const dx = e.clientX - lastX;
-        const dy = e.clientY - lastY;
+      canvas.addEventListener("pointermove", (e) => {
+        if (!dragging || e.pointerId !== activePointerId) return;
+        let dx = e.clientX - lastX;
+        let dy = e.clientY - lastY;
         lastX = e.clientX;
         lastY = e.clientY;
 
-        state.yaw -= dx * state.sensitivityX;
-        state.pitch = THREE.MathUtils.clamp(
-          state.pitch - dy * state.sensitivityY,
+        dx = THREE.MathUtils.clamp(dx, -120, 120);
+        dy = THREE.MathUtils.clamp(dy, -120, 120);
+
+        state.targetYaw -= dx * state.sensX;
+        state.targetPitch = THREE.MathUtils.clamp(
+          state.targetPitch - dy * state.sensY,
           -1.25,
           1.25
         );
       });
+
+      function endDrag(e) {
+        if (e.pointerId !== activePointerId) return;
+        dragging = false;
+        activePointerId = null;
+        canvas.releasePointerCapture?.(e.pointerId);
+      }
+      canvas.addEventListener("pointerup", endDrag);
+      canvas.addEventListener("pointercancel", endDrag);
 
       window.addEventListener("resize", () => {
         camera.aspect = window.innerWidth / window.innerHeight;
@@ -397,17 +404,34 @@
           barEl.style.width = pct + "%";
         }
 
-        if (state.mode === "TPP_DRIVER") {
-          driverEye.getWorldPosition(pos);
+        // Uzluksiz silliq aylanish (sandboxdek sakramaydi)
+        state.yaw += (state.targetYaw - state.yaw) * 0.22;
+        state.pitch += (state.targetPitch - state.pitch) * 0.22;
+
+        const mode = modes[modeIndex];
+
+        if (mode === "FPP") {
+          driverPivot.getWorldPosition(pos);
           camera.position.copy(pos);
           euler.set(state.pitch, state.yaw, 0, "YXZ");
           camera.quaternion.setFromEuler(euler);
+        } else if (mode === "TPP_DRIVER") {
+          // Haydovchi nigohining biroz orqa-yuqorisidan (over-the-shoulder / driver POV)
+          driverPivot.getWorldPosition(pos);
+          const backDist = 1.6;
+          camera.position.set(
+            pos.x + backDist * Math.sin(state.yaw),
+            pos.y + 0.35 + Math.sin(state.pitch) * 0.6,
+            pos.z + backDist * Math.cos(state.yaw)
+          );
+          euler.set(state.pitch, state.yaw, 0, "YXZ");
+          camera.quaternion.setFromEuler(euler);
         } else {
-          outsideCenter.getWorldPosition(pos);
+          outsidePivot.getWorldPosition(pos);
           const cp = Math.cos(state.pitch);
           camera.position.set(
             pos.x + state.dist * cp * Math.sin(state.yaw),
-            Math.max(0.8, pos.y + state.dist * Math.sin(state.pitch)),
+            Math.max(0.9, pos.y + state.dist * Math.sin(state.pitch)),
             pos.z + state.dist * cp * Math.cos(state.yaw)
           );
           camera.lookAt(pos);
