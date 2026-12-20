@@ -99,6 +99,7 @@
     <script type="module">
       import * as THREE from "three";
       import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+      import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 
       const loaderScreen = document.getElementById("loader");
       const percentEl = document.getElementById("percent");
@@ -139,11 +140,19 @@
       });
       renderer.setSize(window.innerWidth, window.innerHeight);
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.08;
       document.body.appendChild(renderer.domElement);
 
+      // Qorayishni oldini oluvchi muhit (environment reflection)
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+      scene.environmentIntensity = 0.65;
+
       // Yorug'lik
-      scene.add(new THREE.HemisphereLight(0xffffff, 0x334155, 1.5));
-      const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+      scene.add(new THREE.HemisphereLight(0xffffff, 0x475569, 1.6));
+      const sun = new THREE.DirectionalLight(0xffffff, 2.4);
       sun.position.set(25, 45, 20);
       scene.add(sun);
 
@@ -167,16 +176,113 @@
       grid.position.y = 0.04;
       scene.add(grid);
 
+      // Oqish + ko'k chiziqli avtobus stikeri (livery)
+      function createBusLiveryTexture() {
+        const canvas = document.createElement("canvas");
+        canvas.width = 1024;
+        canvas.height = 1024;
+        const ctx = canvas.getContext("2d");
+
+        // Sut-oq asos
+        ctx.fillStyle = "#f4f6f9";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Pastki va o'rta ko'k chiziqlar (livery)
+        ctx.fillStyle = "#0b5ed7";
+        ctx.fillRect(0, 620, canvas.width, 95);
+
+        ctx.fillStyle = "#38bdf8";
+        ctx.fillRect(0, 585, canvas.width, 26);
+
+        ctx.fillStyle = "#1d4ed8";
+        ctx.fillRect(0, 725, canvas.width, 28);
+
+        // Yon stiker yozuvi
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 54px system-ui, sans-serif";
+        ctx.fillText("ISUZU LINE", 70, 686);
+
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.flipY = false;
+        return tex;
+      }
+
+      const liveryTex = createBusLiveryTexture();
+      const bodyLiveryMat = new THREE.MeshStandardMaterial({
+        map: liveryTex,
+        roughness: 0.35,
+        metalness: 0.15
+      });
+      const glassMat = new THREE.MeshStandardMaterial({
+        color: 0x1e3a5f,
+        roughness: 0.12,
+        metalness: 0.75,
+        transparent: true,
+        opacity: 0.78
+      });
+      const tireMat = new THREE.MeshStandardMaterial({
+        color: 0x26292e,
+        roughness: 0.9,
+        metalness: 0.05
+      });
+
+      function applyBusLivery(root) {
+        root.traverse((obj) => {
+          if (!obj.isMesh) return;
+          const name = (obj.name || "").toLowerCase();
+          const hasUV = Boolean(obj.geometry?.attributes?.uv);
+
+          if (name.includes("glass") || name.includes("window") || name.includes("win")) {
+            obj.material = glassMat;
+            return;
+          }
+          if (name.includes("wheel") || name.includes("tire") || name.includes("tyre")) {
+            obj.material = tireMat;
+            return;
+          }
+
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          const isDark = mats.some((m) => {
+            if (!m || !m.color) return false;
+            const lum = 0.2126 * m.color.r + 0.7152 * m.color.g + 0.0722 * m.color.b;
+            return lum < 0.14 || (m.metalness ?? 0) > 0.85;
+          });
+
+          if (isDark || !mHasMap(mats)) {
+            if (hasUV) {
+              obj.material = bodyLiveryMat;
+            } else {
+              obj.material = new THREE.MeshStandardMaterial({
+                color: 0xf4f6f9,
+                roughness: 0.38,
+                metalness: 0.15
+              });
+            }
+          } else {
+            mats.forEach((m) => {
+              if (!m) return;
+              if ((m.metalness ?? 0) > 0.85) m.metalness = 0.25;
+              m.needsUpdate = true;
+            });
+          }
+        });
+      }
+
+      function mHasMap(mats) {
+        return mats.some((m) => Boolean(m && m.map));
+      }
+
       // Avtobus va kamera nuqtalari
       const carRoot = new THREE.Group();
       scene.add(carRoot);
 
-      // Haydovchi nigohi (TPP default)
       const driverEye = new THREE.Object3D();
       driverEye.position.set(-0.67, 1.38, -2.05);
       carRoot.add(driverEye);
 
-      // Tashqi kuzatuv markazi
       const outsideCenter = new THREE.Object3D();
       outsideCenter.position.set(0, 1.6, 0);
       carRoot.add(outsideCenter);
@@ -186,6 +292,8 @@
         "./bus.glb",
         (gltf) => {
           const model = gltf.scene;
+          applyBusLivery(model);
+
           const box = new THREE.Box3().setFromObject(model);
           const center = box.getCenter(new THREE.Vector3());
           model.position.x -= center.x;
@@ -193,7 +301,7 @@
           model.position.y -= box.min.y;
           carRoot.add(model);
 
-          statusEl.textContent = "TPP: Haydovchi nigohi | Barmoq bilan 360° aylantiring";
+          statusEl.textContent = "TPP: Haydovchi nigohi | Oqish-ko'k livery faol";
           hideLoader();
         },
         (xhr) => {
@@ -211,7 +319,7 @@
 
       // Tez va 360° kamera boshqaruvi
       const state = {
-        mode: "TPP_DRIVER", // "TPP_DRIVER" | "OUTSIDE"
+        mode: "TPP_DRIVER",
         yaw: 0,
         pitch: 0.05,
         dist: 11,
@@ -281,7 +389,6 @@
       function animate() {
         requestAnimationFrame(animate);
 
-        // Loader foizini silliq ko'tarish
         if (!loadedDone) {
           if (targetProgress < 90) targetProgress = Math.min(90, targetProgress + 0.4);
           currentProgress += (targetProgress - currentProgress) * 0.18;
