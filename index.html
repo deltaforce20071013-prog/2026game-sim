@@ -5,17 +5,76 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
     <title>Bus 360 Camera</title>
     <style>
-      html, body { margin: 0; height: 100%; overflow: hidden; background: #60a5fa; }
+      html, body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #60a5fa;
+        touch-action: none;
+        font-family: system-ui, -apple-system, sans-serif;
+      }
+      #loader {
+        position: fixed;
+        inset: 0;
+        background: #0f172a;
+        color: #f8fafc;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        z-index: 30;
+        transition: opacity 0.25s ease;
+      }
+      #loader.hidden {
+        opacity: 0;
+        pointer-events: none;
+      }
+      #percent {
+        font-size: 36px;
+        font-weight: 700;
+        color: #facc15;
+      }
+      .bar-wrap {
+        width: min(320px, 80vw);
+        height: 12px;
+        background: #1e293b;
+        border-radius: 999px;
+        overflow: hidden;
+      }
+      #bar {
+        width: 0%;
+        height: 100%;
+        background: #facc15;
+        transition: width 0.12s linear;
+      }
       #status {
-        position: fixed; top: 12px; left: 12px; right: 12px; color: #fff;
-        font: 14px/1.4 sans-serif; background: rgba(15, 23, 42, 0.8);
-        padding: 8px 12px; border-radius: 8px; z-index: 10; text-align: center;
+        position: fixed;
+        top: 12px;
+        left: 12px;
+        right: 12px;
+        color: #fff;
+        font-size: 13px;
+        background: rgba(15, 23, 42, 0.78);
+        padding: 8px 12px;
+        border-radius: 8px;
+        z-index: 10;
+        text-align: center;
       }
       #btn {
-        position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
-        padding: 12px 24px; font-size: 16px; font-weight: bold;
-        background: #facc15; color: #0f172a; border: none; border-radius: 10px;
-        z-index: 10; cursor: pointer;
+        position: fixed;
+        bottom: 20px;
+        left: 50%;
+        transform: translateX(-50%);
+        padding: 12px 22px;
+        font-size: 15px;
+        font-weight: 700;
+        background: #facc15;
+        color: #0f172a;
+        border: none;
+        border-radius: 12px;
+        z-index: 10;
+        cursor: pointer;
       }
     </style>
     <script type="importmap">
@@ -28,23 +87,58 @@
     </script>
   </head>
   <body>
-    <div id="status">Yuklanmoqda...</div>
-    <button id="btn">Kamera: TPP</button>
+    <div id="loader">
+      <div>bus.glb yuklanmoqda...</div>
+      <div id="percent">0%</div>
+      <div class="bar-wrap"><div id="bar"></div></div>
+    </div>
+
+    <div id="status">Tayyorlanmoqda...</div>
+    <button id="btn">Kamera: TPP (Haydovchi)</button>
 
     <script type="module">
       import * as THREE from "three";
       import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
+      const loaderScreen = document.getElementById("loader");
+      const percentEl = document.getElementById("percent");
+      const barEl = document.getElementById("bar");
       const statusEl = document.getElementById("status");
       const btn = document.getElementById("btn");
+
+      let currentProgress = 0;
+      let targetProgress = 0;
+      let loadedDone = false;
+
+      function setProgress(val) {
+        targetProgress = Math.max(targetProgress, Math.min(100, val));
+      }
+
+      function hideLoader() {
+        loadedDone = true;
+        targetProgress = 100;
+        currentProgress = 100;
+        percentEl.textContent = "100%";
+        barEl.style.width = "100%";
+        setTimeout(() => loaderScreen.classList.add("hidden"), 180);
+      }
 
       const scene = new THREE.Scene();
       scene.background = new THREE.Color(0x60a5fa);
 
-      const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.05, 500);
-      const renderer = new THREE.WebGLRenderer({ antialias: true });
+      const camera = new THREE.PerspectiveCamera(
+        70,
+        window.innerWidth / window.innerHeight,
+        0.05,
+        600
+      );
+
+      const renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        powerPreference: "high-performance"
+      });
       renderer.setSize(window.innerWidth, window.innerHeight);
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
       document.body.appendChild(renderer.domElement);
 
       // Yorug'lik
@@ -56,14 +150,14 @@
       // 100x100m rangli xarita
       const grass = new THREE.Mesh(
         new THREE.PlaneGeometry(100, 100),
-        new THREE.MeshStandardMaterial({ color: 0x2e7d32 })
+        new THREE.MeshStandardMaterial({ color: 0x2e7d32, roughness: 0.95 })
       );
       grass.rotation.x = -Math.PI / 2;
       scene.add(grass);
 
       const asphalt = new THREE.Mesh(
         new THREE.PlaneGeometry(80, 80),
-        new THREE.MeshStandardMaterial({ color: 0x374151 })
+        new THREE.MeshStandardMaterial({ color: 0x374151, roughness: 0.85 })
       );
       asphalt.rotation.x = -Math.PI / 2;
       asphalt.position.y = 0.02;
@@ -73,21 +167,22 @@
       grid.position.y = 0.04;
       scene.add(grid);
 
-      // Avtobus va kamera pivotlari
+      // Avtobus va kamera nuqtalari
       const carRoot = new THREE.Group();
       scene.add(carRoot);
 
-      const fppPivot = new THREE.Object3D();
-      fppPivot.position.set(-0.67, 1.35, -2.15);
-      carRoot.add(fppPivot);
+      // Haydovchi nigohi (TPP default)
+      const driverEye = new THREE.Object3D();
+      driverEye.position.set(-0.67, 1.38, -2.05);
+      carRoot.add(driverEye);
 
-      const tppPivot = new THREE.Object3D();
-      tppPivot.position.set(0, 1.5, 0);
-      carRoot.add(tppPivot);
+      // Tashqi kuzatuv markazi
+      const outsideCenter = new THREE.Object3D();
+      outsideCenter.position.set(0, 1.6, 0);
+      carRoot.add(outsideCenter);
 
-      // bus.glb ni oddiygina shu papkadan yuklash
-      const loader = new GLTFLoader();
-      loader.load(
+      const gltfLoader = new GLTFLoader();
+      gltfLoader.load(
         "./bus.glb",
         (gltf) => {
           const model = gltf.scene;
@@ -97,51 +192,120 @@
           model.position.z -= center.z;
           model.position.y -= box.min.y;
           carRoot.add(model);
-          statusEl.textContent = "Tayyor! Barmoq bilan 360° aylantiring";
+
+          statusEl.textContent = "TPP: Haydovchi nigohi | Barmoq bilan 360° aylantiring";
+          hideLoader();
         },
-        undefined,
+        (xhr) => {
+          if (xhr.total > 0) {
+            setProgress((xhr.loaded / xhr.total) * 100);
+          } else {
+            setProgress(Math.min(92, targetProgress + 7));
+          }
+        },
         (err) => {
-          statusEl.textContent = "bus.glb yuklanmadi: " + (err?.message || "fayl topilmadi");
+          statusEl.textContent = "bus.glb xato: " + (err?.message || "topilmadi");
+          hideLoader();
         }
       );
 
-      // Kamera holati (360°)
-      const state = { mode: "TPP", yaw: 0.6, pitch: 0.25, dist: 12 };
+      // Tez va 360° kamera boshqaruvi
+      const state = {
+        mode: "TPP_DRIVER", // "TPP_DRIVER" | "OUTSIDE"
+        yaw: 0,
+        pitch: 0.05,
+        dist: 11,
+        sensitivityX: 0.011,
+        sensitivityY: 0.0085
+      };
 
       btn.addEventListener("click", () => {
-        state.mode = state.mode === "FPP" ? "TPP" : "FPP";
-        btn.textContent = "Kamera: " + state.mode;
+        if (state.mode === "TPP_DRIVER") {
+          state.mode = "OUTSIDE";
+          state.yaw = 0.6;
+          state.pitch = 0.25;
+          btn.textContent = "Kamera: Tashqi";
+          statusEl.textContent = "Tashqi kamera | 360° aylanish";
+        } else {
+          state.mode = "TPP_DRIVER";
+          state.yaw = 0;
+          state.pitch = 0.05;
+          btn.textContent = "Kamera: TPP (Haydovchi)";
+          statusEl.textContent = "TPP: Haydovchi nigohi | 360° aylanish";
+        }
       });
 
-      let dragging = false, lastX = 0, lastY = 0;
-      renderer.domElement.addEventListener("pointerdown", (e) => {
-        dragging = true; lastX = e.clientX; lastY = e.clientY;
+      const dom = renderer.domElement;
+      let dragging = false;
+      let lastX = 0;
+      let lastY = 0;
+
+      dom.addEventListener("pointerdown", (e) => {
+        dragging = true;
+        lastX = e.clientX;
+        lastY = e.clientY;
+        dom.setPointerCapture?.(e.pointerId);
       });
-      window.addEventListener("pointerup", () => (dragging = false));
-      window.addEventListener("pointermove", (e) => {
+
+      const stopDrag = (e) => {
+        dragging = false;
+        dom.releasePointerCapture?.(e.pointerId);
+      };
+      dom.addEventListener("pointerup", stopDrag);
+      dom.addEventListener("pointercancel", stopDrag);
+
+      dom.addEventListener("pointermove", (e) => {
         if (!dragging) return;
-        state.yaw -= (e.clientX - lastX) * 0.006;
-        state.pitch = THREE.MathUtils.clamp(state.pitch - (e.clientY - lastY) * 0.005, -1.2, 1.2);
-        lastX = e.clientX; lastY = e.clientY;
+        const dx = e.clientX - lastX;
+        const dy = e.clientY - lastY;
+        lastX = e.clientX;
+        lastY = e.clientY;
+
+        state.yaw -= dx * state.sensitivityX;
+        state.pitch = THREE.MathUtils.clamp(
+          state.pitch - dy * state.sensitivityY,
+          -1.25,
+          1.25
+        );
       });
 
-      const v = new THREE.Vector3();
+      window.addEventListener("resize", () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      const pos = new THREE.Vector3();
+      const euler = new THREE.Euler(0, 0, 0, "YXZ");
+
       function animate() {
         requestAnimationFrame(animate);
-        if (state.mode === "FPP") {
-          fppPivot.getWorldPosition(v);
-          camera.position.copy(v);
-          camera.quaternion.setFromEuler(new THREE.Euler(state.pitch, state.yaw, 0, "YXZ"));
+
+        // Loader foizini silliq ko'tarish
+        if (!loadedDone) {
+          if (targetProgress < 90) targetProgress = Math.min(90, targetProgress + 0.4);
+          currentProgress += (targetProgress - currentProgress) * 0.18;
+          const pct = Math.floor(currentProgress);
+          percentEl.textContent = pct + "%";
+          barEl.style.width = pct + "%";
+        }
+
+        if (state.mode === "TPP_DRIVER") {
+          driverEye.getWorldPosition(pos);
+          camera.position.copy(pos);
+          euler.set(state.pitch, state.yaw, 0, "YXZ");
+          camera.quaternion.setFromEuler(euler);
         } else {
-          tppPivot.getWorldPosition(v);
+          outsideCenter.getWorldPosition(pos);
           const cp = Math.cos(state.pitch);
           camera.position.set(
-            v.x + state.dist * cp * Math.sin(state.yaw),
-            Math.max(0.8, v.y + state.dist * Math.sin(state.pitch)),
-            v.z + state.dist * cp * Math.cos(state.yaw)
+            pos.x + state.dist * cp * Math.sin(state.yaw),
+            Math.max(0.8, pos.y + state.dist * Math.sin(state.pitch)),
+            pos.z + state.dist * cp * Math.cos(state.yaw)
           );
-          camera.lookAt(v);
+          camera.lookAt(pos);
         }
+
         renderer.render(scene, camera);
       }
       animate();
